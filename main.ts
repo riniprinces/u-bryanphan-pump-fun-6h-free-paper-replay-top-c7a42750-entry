@@ -24,17 +24,17 @@ const SHORT = 200; // short flow window: freshness + exit flips
 
 const CFG = {
   minReserve: 1.5, maxReserve: 20, // early: cap still allows >= 0.015 SOL
-  minBuyShare: 0.8, minNet: 0.8, minBuyVol: 1.0,
-  minBuyers: 8, minWindowTrades: 12, minTotalTrades: 15,
-  minAge: 50, maxWhale: 0.45,
-  minMomentum: 0.02, maxMomentum: 0.6,
-  minExtension: 1.05, maxExtension: 2.2, maxPullback: 0.08,
-  minScore: 2.4,
+  minBuyShare: 0.85, minNet: 1.0, minBuyVol: 1.3,
+  minBuyers: 10, minWindowTrades: 15, minTotalTrades: 20,
+  minAge: 50, maxWhale: 0.4,
+  minMomentum: 0.02, maxMomentum: 0.5,
+  minExtension: 1.05, maxExtension: 2.0, maxPullback: 0.08,
+  minScore: 2.8,
   baseBuy: 0.1, maxBuy: 0.25, maxCoinCost: 0.5,
   pyramidGains: [9, 9], pyramidSol: 0, // quick-pop exit: no pyramiding
-  stopLoss: -0.1, tpGain: 0.22, tpFraction: 1,
-  trailArm: 0.35, trailGiveback: 0.12,
-  timeStop: 3000, timeStopGain: 0.02, stale: 1500,
+  stopLoss: -0.09, tpGain: 0.18, tpFraction: 1,
+  trailArm: 0.3, trailGiveback: 0.1,
+  timeStop: 2500, timeStopGain: 0.02, stale: 1500,
   buySlipBps: 500, sellSlipBps: 4000, cashBuffer: 1,
   maxEntriesPerMint: 2,
   coolWin: 2000, coolLoss: 6000, coolReject: 200, coolSlip: 60,
@@ -123,13 +123,13 @@ function entryScore(s: Mint, slot: number, reserve: number, loosen: number): num
 
   const flow = flowOf(s, slot, FLOW);
   const short = flowOf(s, slot, SHORT);
-  if (flow.share < (loosen === 2 ? 0.64 : loosen === 1 ? 0.72 : CFG.minBuyShare)) return null;
-  if (flow.net < (loosen === 2 ? 0.2 : loosen === 1 ? 0.45 : CFG.minNet)) return null;
-  if (flow.buy < (loosen === 2 ? 0.35 : loosen === 1 ? 0.6 : CFG.minBuyVol)) return null;
-  if (flow.buyers < (loosen === 2 ? 5 : loosen === 1 ? 6 : CFG.minBuyers)) return null;
-  if (flow.trades < (loosen === 2 ? 7 : CFG.minWindowTrades)) return null;
-  if (flow.whale > CFG.maxWhale && flow.buyers < 12) return null;
-  if (short.net < 0.1 || short.share < 0.65) return null; // flow still coming in now
+  if (flow.share < (loosen === 2 ? 0.68 : loosen === 1 ? 0.76 : CFG.minBuyShare)) return null;
+  if (flow.net < (loosen === 2 ? 0.25 : loosen === 1 ? 0.55 : CFG.minNet)) return null;
+  if (flow.buy < (loosen === 2 ? 0.4 : loosen === 1 ? 0.75 : CFG.minBuyVol)) return null;
+  if (flow.buyers < (loosen === 2 ? 5 : loosen === 1 ? 7 : CFG.minBuyers)) return null;
+  if (flow.trades < (loosen === 2 ? 8 : CFG.minWindowTrades)) return null;
+  if (flow.whale > CFG.maxWhale && flow.buyers < 14) return null;
+  if (short.net < 0.12 || short.share < 0.68) return null; // flow still coming in now
 
   const momentum = momentumOf(s, slot);
   if (momentum < CFG.minMomentum || momentum > CFG.maxMomentum) return null;
@@ -146,9 +146,9 @@ function entryScore(s: Mint, slot: number, reserve: number, loosen: number): num
   score += Math.min(momentum, 0.6) * 2.5;
   score += Math.min(reserve, 30) * 0.03;
   score += Math.min(flow.net / Math.max(reserve, 1), 0.5) * 2;
-  if (sawLaunch && extension > 1.8) score -= (extension - 1.8) * 0.5;
-  if (flow.whale > 0.35) score -= (flow.whale - 0.35) * 2;
-  if (score < (loosen === 2 ? 1.0 : loosen === 1 ? 1.7 : CFG.minScore)) return null;
+  if (sawLaunch && extension > 1.7) score -= (extension - 1.7) * 0.5;
+  if (flow.whale > 0.3) score -= (flow.whale - 0.3) * 2;
+  if (score < (loosen === 2 ? 1.2 : loosen === 1 ? 2.0 : CFG.minScore)) return null;
   return score;
 }
 
