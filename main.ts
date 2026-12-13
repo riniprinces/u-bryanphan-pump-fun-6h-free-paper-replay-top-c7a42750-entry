@@ -3,11 +3,11 @@
 // Idea: most bonding-curve coins die, but a coin that attracts broad,
 // persistent buy flow early (many unique buyers, buy volume dominating,
 // reserve already building, price up modestly from launch but nowhere
-// near extended) has a real chance to run. This bot buys only that
-// proven flow, early enough that the remaining upside dwarfs fees,
-// refuses to chase spikes (tight buy slippage), banks half into
-// strength, trails the rest, cuts losers mechanically, and pyramids
-// only into confirmed winners. A pace guard loosens thresholds in
+// near extended) often pops once more before it fades. This bot buys
+// only that proven flow, early enough that a modest pop dwarfs fees,
+// refuses to chase spikes (tight buy slippage), banks the whole
+// position into the first real pop instead of round-tripping it,
+// and cuts losers mechanically. A pace guard loosens thresholds in
 // steps if completed round trips fall behind the rate the
 // 20-distinct-mint guardrail needs, because failing the bar ranks
 // below every entry that meets it.
@@ -24,17 +24,17 @@ const SHORT = 200; // short flow window: freshness + exit flips
 
 const CFG = {
   minReserve: 1.5, maxReserve: 20, // early: cap still allows >= 0.015 SOL
-  minBuyShare: 0.75, minNet: 0.5, minBuyVol: 0.7,
-  minBuyers: 6, minWindowTrades: 10, minTotalTrades: 12,
+  minBuyShare: 0.8, minNet: 0.8, minBuyVol: 1.0,
+  minBuyers: 8, minWindowTrades: 12, minTotalTrades: 15,
   minAge: 50, maxWhale: 0.45,
   minMomentum: 0.02, maxMomentum: 0.6,
   minExtension: 1.05, maxExtension: 2.2, maxPullback: 0.08,
-  minScore: 2.0,
-  baseBuy: 0.08, maxBuy: 0.2, maxCoinCost: 0.5,
-  pyramidGains: [0.25, 0.6], pyramidSol: 0.15,
-  stopLoss: -0.12, tpGain: 0.35, tpFraction: 0.5,
-  trailArm: 0.5, trailGiveback: 0.18,
-  timeStop: 4000, timeStopGain: 0.03, stale: 2000,
+  minScore: 2.4,
+  baseBuy: 0.1, maxBuy: 0.25, maxCoinCost: 0.5,
+  pyramidGains: [9, 9], pyramidSol: 0, // quick-pop exit: no pyramiding
+  stopLoss: -0.1, tpGain: 0.22, tpFraction: 1,
+  trailArm: 0.35, trailGiveback: 0.12,
+  timeStop: 3000, timeStopGain: 0.02, stale: 1500,
   buySlipBps: 500, sellSlipBps: 4000, cashBuffer: 1,
   maxEntriesPerMint: 2,
   coolWin: 2000, coolLoss: 6000, coolReject: 200, coolSlip: 60,
@@ -123,11 +123,11 @@ function entryScore(s: Mint, slot: number, reserve: number, loosen: number): num
 
   const flow = flowOf(s, slot, FLOW);
   const short = flowOf(s, slot, SHORT);
-  if (flow.share < (loosen === 2 ? 0.6 : loosen === 1 ? 0.68 : CFG.minBuyShare)) return null;
-  if (flow.net < (loosen === 2 ? 0.15 : loosen === 1 ? 0.3 : CFG.minNet)) return null;
-  if (flow.buy < (loosen === 2 ? 0.3 : loosen === 1 ? 0.45 : CFG.minBuyVol)) return null;
-  if (flow.buyers < (loosen === 2 ? 4 : loosen === 1 ? 5 : CFG.minBuyers)) return null;
-  if (flow.trades < (loosen === 2 ? 6 : CFG.minWindowTrades)) return null;
+  if (flow.share < (loosen === 2 ? 0.64 : loosen === 1 ? 0.72 : CFG.minBuyShare)) return null;
+  if (flow.net < (loosen === 2 ? 0.2 : loosen === 1 ? 0.45 : CFG.minNet)) return null;
+  if (flow.buy < (loosen === 2 ? 0.35 : loosen === 1 ? 0.6 : CFG.minBuyVol)) return null;
+  if (flow.buyers < (loosen === 2 ? 5 : loosen === 1 ? 6 : CFG.minBuyers)) return null;
+  if (flow.trades < (loosen === 2 ? 7 : CFG.minWindowTrades)) return null;
   if (flow.whale > CFG.maxWhale && flow.buyers < 12) return null;
   if (short.net < 0.1 || short.share < 0.65) return null; // flow still coming in now
 
@@ -148,7 +148,7 @@ function entryScore(s: Mint, slot: number, reserve: number, loosen: number): num
   score += Math.min(flow.net / Math.max(reserve, 1), 0.5) * 2;
   if (sawLaunch && extension > 1.8) score -= (extension - 1.8) * 0.5;
   if (flow.whale > 0.35) score -= (flow.whale - 0.35) * 2;
-  if (score < (loosen === 2 ? 0.8 : loosen === 1 ? 1.4 : CFG.minScore)) return null;
+  if (score < (loosen === 2 ? 1.0 : loosen === 1 ? 1.7 : CFG.minScore)) return null;
   return score;
 }
 
