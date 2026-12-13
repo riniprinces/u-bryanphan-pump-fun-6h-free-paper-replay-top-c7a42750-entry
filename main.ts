@@ -24,15 +24,15 @@ const SHORT = 200; // short flow window: freshness + exit flips
 
 const CFG = {
   minReserve: 1.5, maxReserve: 20, // early: cap still allows >= 0.015 SOL
-  minBuyShare: 0.83, minNet: 0.9, minBuyVol: 1.15,
-  minBuyers: 9, minWindowTrades: 13, minTotalTrades: 18,
-  minAge: 50, maxWhale: 0.42,
-  minMomentum: 0.02, maxMomentum: 0.55,
-  minExtension: 1.05, maxExtension: 2.1, maxPullback: 0.08,
-  minScore: 2.6,
-  baseBuy: 0.12, maxBuy: 0.3, maxCoinCost: 0.5,
+  minBuyShare: 0.85, minNet: 1.0, minBuyVol: 1.3,
+  minBuyers: 10, minWindowTrades: 15, minTotalTrades: 20,
+  minAge: 50, maxWhale: 0.4,
+  minMomentum: 0.02, maxMomentum: 0.5,
+  minExtension: 1.05, maxExtension: 2.0, maxPullback: 0.08,
+  minScore: 2.8,
+  baseBuy: 0.1, maxBuy: 0.25, maxCoinCost: 0.5,
   pyramidGains: [9, 9], pyramidSol: 0, // quick-pop exit: no pyramiding
-  stopLoss: -0.09, tpGain: 0.2, tpFraction: 1,
+  stopLoss: -0.09, tpGain: 0.18, tpFraction: 1,
   trailArm: 0.3, trailGiveback: 0.1,
   timeStop: 2500, timeStopGain: 0.02, stale: 1500,
   buySlipBps: 500, sellSlipBps: 4000, cashBuffer: 1,
@@ -124,9 +124,9 @@ function entryScore(s: Mint, slot: number, reserve: number, loosen: number): num
 
   const flow = flowOf(s, slot, FLOW);
   const short = flowOf(s, slot, SHORT);
-  if (flow.share < (loosen === 2 ? 0.66 : loosen === 1 ? 0.75 : CFG.minBuyShare)) return null;
-  if (flow.net < (loosen === 2 ? 0.22 : loosen === 1 ? 0.5 : CFG.minNet)) return null;
-  if (flow.buy < (loosen === 2 ? 0.38 : loosen === 1 ? 0.68 : CFG.minBuyVol)) return null;
+  if (flow.share < (loosen === 2 ? 0.68 : loosen === 1 ? 0.76 : CFG.minBuyShare)) return null;
+  if (flow.net < (loosen === 2 ? 0.25 : loosen === 1 ? 0.55 : CFG.minNet)) return null;
+  if (flow.buy < (loosen === 2 ? 0.4 : loosen === 1 ? 0.75 : CFG.minBuyVol)) return null;
   if (flow.buyers < (loosen === 2 ? 5 : loosen === 1 ? 7 : CFG.minBuyers)) return null;
   if (flow.trades < (loosen === 2 ? 8 : CFG.minWindowTrades)) return null;
   if (flow.whale > CFG.maxWhale && flow.buyers < 14) return null;
@@ -149,7 +149,7 @@ function entryScore(s: Mint, slot: number, reserve: number, loosen: number): num
   score += Math.min(flow.net / Math.max(reserve, 1), 0.5) * 2;
   if (sawLaunch && extension > 1.7) score -= (extension - 1.7) * 0.5;
   if (flow.whale > 0.3) score -= (flow.whale - 0.3) * 2;
-  if (score < (loosen === 2 ? 1.1 : loosen === 1 ? 1.9 : CFG.minScore)) return null;
+  if (score < (loosen === 2 ? 1.2 : loosen === 1 ? 2.0 : CFG.minScore)) return null;
   return score;
 }
 
