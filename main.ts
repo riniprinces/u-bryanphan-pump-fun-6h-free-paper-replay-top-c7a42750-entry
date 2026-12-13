@@ -7,9 +7,11 @@
 // only that proven flow, early enough that a modest pop dwarfs fees,
 // refuses to chase spikes (tight buy slippage), banks the whole
 // position into the first real pop instead of round-tripping it,
-// and cuts losers mechanically. A pace guard loosens thresholds in
-// steps if completed round trips fall behind the rate the
-// 20-distinct-mint guardrail needs, because failing the bar ranks
+// and cuts losers mechanically. Position size is deliberately modest:
+// the edge per trade is thin and fees tax every round trip, so capital
+// preservation beats swinging for a multiple. A pace guard loosens
+// thresholds in steps if completed round trips fall behind the rate
+// the 20-distinct-mint guardrail needs, because failing the bar ranks
 // below every entry that meets it.
 //
 // Deterministic: no clock, no environment, no Math.random. State is
@@ -30,7 +32,7 @@ const CFG = {
   minMomentum: 0.02, maxMomentum: 0.55,
   minExtension: 1.05, maxExtension: 2.1, maxPullback: 0.08,
   minScore: 2.6,
-  baseBuy: 0.12, maxBuy: 0.3, maxCoinCost: 0.5,
+  baseBuy: 0.06, maxBuy: 0.15, maxCoinCost: 0.5,
   pyramidGains: [9, 9], pyramidSol: 0, // quick-pop exit: no pyramiding
   stopLoss: -0.09, tpGain: 0.2, tpFraction: 1,
   trailArm: 0.3, trailGiveback: 0.1,
