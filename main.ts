@@ -12,7 +12,10 @@
 // flip, time/staleness stops) so capital recycles into the next runner
 // instead of rotting in dead positions.
 //
-// A pace guard watches completed round trips against the rate the
+// Selectivity is the edge: fees and slippage tax every round trip, so the
+// bot trades rarely and only on the strongest flow, sizes up on those,
+// refuses to chase a spiking price (tight buy slippage), and cuts losers
+// fast. A pace guard watches completed round trips against the rate the
 // 20-distinct-mint guardrail needs in a 6h window and loosens entry
 // thresholds in steps if the bot falls behind, because failing the bar
 // ranks below every entry that meets it.
@@ -35,43 +38,44 @@ const CFG = {
   shortWindow: 200, // short flow window: entry freshness + exit flips
   momentumWindow: 750, // price-change lookback for entries
 
-  minReserveSol: 4, // below this the 1% cap allows < 0.04 SOL buys
-  maxReserveSol: 65, // completion is ~85; upside above this is capped
-  minBuyShare: 0.62, // buy volume / total volume, medium window
-  minNetFlowSol: 0.4,
-  minBuyVolumeSol: 0.8,
-  minUniqueBuyers: 5,
-  minWindowTrades: 8,
-  minTotalTrades: 15,
-  minAgeSlots: 100, // skip the first sniper-bundle seconds
-  maxWhaleShare: 0.65, // largest single buy / buy volume ceiling
-  minMomentum: 0.03,
-  maxMomentum: 1.4, // hotter than this in one window is a spike, not a trend
-  minExtension: 1.12, // price vs launch price: must already be proven
-  maxExtension: 6, // ...but not already many multiples up
-  maxPullbackFromPeak: 0.18, // not already dumping from its high
+  minReserveSol: 6, // below this the 1% cap allows < 0.06 SOL buys
+  maxReserveSol: 45, // completion is ~85; upside above this is capped
+  minBuyShare: 0.72, // buy volume / total volume, medium window
+  minNetFlowSol: 1.0,
+  minBuyVolumeSol: 1.5,
+  minUniqueBuyers: 8,
+  minWindowTrades: 15,
+  minTotalTrades: 30,
+  minAgeSlots: 150, // skip the first sniper-bundle seconds
+  maxWhaleShare: 0.5, // largest single buy / buy volume ceiling
+  minMomentum: 0.05,
+  maxMomentum: 0.8, // hotter than this in one window is a spike, not a trend
+  minExtension: 1.2, // price vs launch price: must already be proven
+  maxExtension: 3.5, // ...but not already many multiples up
+  maxPullbackFromPeak: 0.1, // not already dumping from its high
+  minScore: 3.2, // only the strongest candidates, never fill slots for free
 
-  baseBuySol: 0.07,
-  maxBuySol: 0.18, // scaled by signal strength, still cap-limited
-  maxCoinCostSol: 0.55, // initial buy plus up to two pyramids
-  pyramidGains: [0.15, 0.4], // unrealised gain earning each add
-  pyramidSol: 0.14,
+  baseBuySol: 0.15,
+  maxBuySol: 0.35, // scaled by signal strength, still cap-limited
+  maxCoinCostSol: 0.8, // initial buy plus up to two pyramids
+  pyramidGains: [0.2, 0.5], // unrealised gain earning each add
+  pyramidSol: 0.2,
 
-  stopLoss: -0.15,
-  takeProfitGain: 0.3, // sell 40% here, trail the rest
-  takeProfitFraction: 0.4,
-  trailArmGain: 0.35, // trailing stop arms at this peak gain
-  trailGiveback: 0.15, // exit this far below the peak price
-  timeStopSlots: 6000, // recycle flat positions
-  timeStopMinGain: 0.05,
-  staleSlots: 2500, // no trades at all: dead coin, recover what's left
+  stopLoss: -0.1,
+  takeProfitGain: 0.25, // sell half here, trail the rest
+  takeProfitFraction: 0.5,
+  trailArmGain: 0.3, // trailing stop arms at this peak gain
+  trailGiveback: 0.12, // exit this far below the peak price
+  timeStopSlots: 3000, // recycle flat positions
+  timeStopMinGain: 0.03,
+  staleSlots: 1500, // no trades at all: dead coin, recover what's left
 
-  buySlippageBps: 1500, // don't chase a >15% two-slot spike
-  sellSlippageBps: 6000, // exits must fill even into a dump
+  buySlippageBps: 500, // don't chase a >5% two-slot spike
+  sellSlippageBps: 4000, // exits must fill even into a dump
   cashBufferSol: 1,
-  maxEntriesPerMint: 3,
-  cooldownAfterWin: 1500,
-  cooldownAfterLoss: 4000,
+  maxEntriesPerMint: 2,
+  cooldownAfterWin: 2000,
+  cooldownAfterLoss: 6000,
   cooldownAfterReject: 200,
   cooldownAfterSlippage: 60,
 };
@@ -229,20 +233,20 @@ function entryScore(
   // Creator selling into the run is the classic rug tell: stand aside.
   if (s.lastCreatorSellSlot >= 0 && slot - s.lastCreatorSellSlot < CFG.flowWindow) return null;
 
-  const minReserve = loosen === 2 ? 1.6 : loosen === 1 ? 2.6 : CFG.minReserveSol;
+  const minReserve = loosen === 2 ? 2.5 : loosen === 1 ? 4 : CFG.minReserveSol;
   if (realReserveSol < minReserve || realReserveSol > CFG.maxReserveSol) return null;
 
   const flow = flowOf(s, slot, CFG.flowWindow);
   const short = flowOf(s, slot, CFG.shortWindow);
-  const minShare = loosen === 2 ? 0.54 : loosen === 1 ? 0.58 : CFG.minBuyShare;
+  const minShare = loosen === 2 ? 0.58 : loosen === 1 ? 0.66 : CFG.minBuyShare;
   if (flow.buyShare < minShare) return null;
-  if (flow.netSol < (loosen === 2 ? 0.12 : loosen === 1 ? 0.25 : CFG.minNetFlowSol)) return null;
-  if (flow.buySol < (loosen === 2 ? 0.3 : loosen === 1 ? 0.5 : CFG.minBuyVolumeSol)) return null;
-  if (flow.uniqueBuyers < (loosen === 2 ? 3 : loosen === 1 ? 4 : CFG.minUniqueBuyers)) return null;
-  if (flow.trades < (loosen === 2 ? 5 : CFG.minWindowTrades)) return null;
-  if (flow.whaleShare > CFG.maxWhaleShare && flow.uniqueBuyers < 10) return null;
+  if (flow.netSol < (loosen === 2 ? 0.2 : loosen === 1 ? 0.5 : CFG.minNetFlowSol)) return null;
+  if (flow.buySol < (loosen === 2 ? 0.4 : loosen === 1 ? 0.8 : CFG.minBuyVolumeSol)) return null;
+  if (flow.uniqueBuyers < (loosen === 2 ? 4 : loosen === 1 ? 6 : CFG.minUniqueBuyers)) return null;
+  if (flow.trades < (loosen === 2 ? 6 : CFG.minWindowTrades)) return null;
+  if (flow.whaleShare > CFG.maxWhaleShare && flow.uniqueBuyers < 12) return null;
   // Flow must still be coming in right now, not just earlier in the window.
-  if (short.netSol <= 0 || short.buyShare < 0.5) return null;
+  if (short.netSol < 0.15 || short.buyShare < 0.6) return null;
 
   const momentum = momentumOf(s, slot);
   if (momentum < CFG.minMomentum || momentum > CFG.maxMomentum) return null;
@@ -263,8 +267,9 @@ function entryScore(
   score += Math.min(realReserveSol, 30) * 0.03;
   score += Math.min(flow.netSol / Math.max(realReserveSol, 1), 0.5) * 2; // reserve growth rate
   if (momentum > 0.6) score -= (momentum - 0.6) * 1.5; // chasing penalty
-  if (sawLaunch && extension > 3.5) score -= (extension - 3.5) * 0.4; // late-entry penalty
+  if (sawLaunch && extension > 2.5) score -= (extension - 2.5) * 0.4; // late-entry penalty
   if (flow.whaleShare > 0.4) score -= (flow.whaleShare - 0.4) * 2;
+  if (score < (loosen === 2 ? 1.2 : loosen === 1 ? 2.2 : CFG.minScore)) return null;
   return score;
 }
 
@@ -420,8 +425,8 @@ await runBot({
         nextPyramid !== undefined &&
         gain >= nextPyramid &&
         flow !== null &&
-        flow.buyShare >= 0.6 &&
-        flow.netSol > 0.2 &&
+        flow.buyShare >= 0.65 &&
+        flow.netSol > 0.3 &&
         costSol < CFG.maxCoinCostSol &&
         freeCashSol > CFG.cashBufferSol + CFG.pyramidSol
       ) {
@@ -463,7 +468,7 @@ await runBot({
 
       let opened = 0;
       for (const c of candidates) {
-        if (opened >= slotsFree || orders.length >= maxOrders) break;
+        if (opened >= Math.min(slotsFree, 2) || orders.length >= maxOrders) break;
         const strength = Math.min(Math.max((c.score - 2) / 6, 0), 1);
         const sizeSol = Math.min(
           CFG.baseBuySol + strength * (CFG.maxBuySol - CFG.baseBuySol),
